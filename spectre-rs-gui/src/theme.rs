@@ -5,7 +5,7 @@ use egui::{Color32, Theme, ThemePreference};
 use spectre_rs_core::identicon::IdenticonColor;
 
 /// Window content size in egui points. The window grows with the zoom instead of reflowing.
-pub const WINDOW_SIZE: egui::Vec2 = egui::vec2(436.0, 420.0);
+pub const WINDOW_SIZE: egui::Vec2 = egui::vec2(436.0, 484.0);
 pub const DEFAULT_ZOOM: f32 = 1.1;
 
 pub const LABEL_WIDTH: f32 = 28.0;
@@ -20,21 +20,25 @@ pub const CORNER_RADIUS: u8 = 9;
 pub const ICON_SIZE: f32 = 16.0;
 pub const TEXT_SIZE: f32 = 16.0;
 pub const HINT_SIZE: f32 = 12.0;
-pub const POPUP_ROW_HEIGHT: f32 = 28.0;
+/// Wide enough for the longest name and its detail side by side.
+pub const OUTPUT_MENU_WIDTH: f32 = 224.0;
+pub const POPUP_ROW_HEIGHT: f32 = 25.0;
 pub const PASSWORD_SIZE: f32 = 36.0;
-/// Room left on either side of the password before it is shrunk to fit.
-pub const PASSWORD_MARGIN: f32 = 20.0;
+/// Room left on either side of the password before it is shrunk to fit; its button goes there.
+pub const PASSWORD_MARGIN: f32 = 40.0;
 pub const COPY_BUTTON_WIDTH: f32 = 184.0;
 pub const IDENTICON_SIZE: f32 = 17.0;
 pub const IDENTICON_CHIP_MIN_WIDTH: f32 = 47.0;
 /// Room at the right of the secret field for the identicon chip and eye toggle.
 pub const SECRET_TRAILING_WIDTH: f32 = 112.0;
+/// Room at the right of the site field for the button that remembers it.
+pub const SITE_TRAILING_WIDTH: f32 = 44.0;
 pub const STEPPER_SEGMENT: f32 = 40.0;
 /// Gap between a field's edge and the rounded hover highlight of a button inside it.
 pub const HIGHLIGHT_INSET: f32 = 6.0;
 pub const HIGHLIGHT_RADIUS: u8 = 6;
-/// The theme switch in the lower left corner, including the inset around its highlight.
-pub const THEME_BUTTON_SIZE: f32 = 36.0;
+/// The buttons outside of fields, including the inset around their highlight.
+pub const SMALL_BUTTON_SIZE: f32 = 36.0;
 
 /// The colors of one theme. Contrast ratios noted below are against the color the text sits on.
 pub struct Palette {
@@ -55,6 +59,7 @@ pub struct Palette {
     /// The type details on the selected dropdown row; about 5:1 there.
     pub selected_detail: Color32,
     pub muted_text: Color32,
+    pub warning: Color32,
     pub version: Color32,
     pub text: Color32,
     pub password: Color32,
@@ -88,7 +93,8 @@ pub const DARK: Palette = Palette {
     selection: Color32::from_rgb(0, 92, 128),
     selected_detail: Color32::from_rgb(0xcc, 0xe0, 0xee),
     muted_text: Color32::from_rgb(0x9a, 0x9a, 0x9a),
-    version: Color32::from_gray(105),
+    warning: Color32::from_rgb(0xe5, 0xc0, 0x7b),
+    version: Color32::from_gray(140),
     text: Color32::from_rgb(0xe8, 0xe8, 0xe8),
     password: Color32::from_rgb(0xf0, 0xf0, 0xf0),
     inactive_password: Color32::from_gray(110),
@@ -126,10 +132,11 @@ pub const LIGHT: Palette = Palette {
     selection: Color32::from_rgb(0xcd, 0xe4, 0xf7),
     selected_detail: Color32::from_rgb(0x3d, 0x63, 0x85),
     muted_text: Color32::from_rgb(0x66, 0x66, 0x66),
-    version: Color32::from_gray(150),
+    warning: Color32::from_rgb(0x85, 0x55, 0x00),
+    version: Color32::from_gray(105),
     text: Color32::from_rgb(0x1e, 0x1e, 0x1e),
     password: Color32::from_rgb(0x14, 0x14, 0x14),
-    inactive_password: Color32::from_gray(165),
+    inactive_password: Color32::from_gray(130),
     accent: Color32::from_rgb(0x2b, 0x6c, 0xa3),
     accent_hover: Color32::from_rgb(0x35, 0x7a, 0xb4),
     accent_active: Color32::from_rgb(0x24, 0x5d, 0x8d),
@@ -183,8 +190,8 @@ pub fn colors(ui: &egui::Ui) -> &'static Palette {
     }
 }
 
-/// Styles both themes. Which one shows is the user's [`ThemePreference`], which egui keeps
-/// with the rest of its memory across launches; see [`next_preference`].
+/// Styles both themes. Which one shows is the user's [`ThemePreference`], which the app
+/// keeps across launches; see [`next_preference`].
 pub fn apply(ctx: &egui::Context) {
     for theme in [Theme::Dark, Theme::Light] {
         let colors = Palette::of(theme);

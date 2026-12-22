@@ -28,9 +28,12 @@ pub mod icons {
     pub const SUN: &str = "\u{e30d}";
     pub const MOON: &str = "\u{f186}";
     pub const CIRCLE_HALF: &str = "\u{f042}";
+    pub const LOCK: &str = "\u{f023}";
+    pub const BOOKMARK: &str = "\u{f02e}";
+    pub const BOOKMARK_OUTLINE: &str = "\u{f097}";
 
     #[cfg(test)]
-    pub const ALL: [&str; 10] = [
+    pub const ALL: [&str; 13] = [
         USER,
         KEY,
         GLOBE,
@@ -41,6 +44,9 @@ pub mod icons {
         SUN,
         MOON,
         CIRCLE_HALF,
+        LOCK,
+        BOOKMARK,
+        BOOKMARK_OUTLINE,
     ];
 }
 
@@ -138,10 +144,10 @@ mod tests {
         assert!(missing.is_empty(), "the icon font lacks: {missing:?}");
     }
 
-    /// Every character a password can contain is printable ASCII.
+    /// Every character a password can contain is printable ASCII; a hidden one shows as bullets.
     #[test]
     fn password_font_covers_printable_ascii() {
-        let missing = missing_chars(super::FIRA_MONO_MEDIUM, ' '..='~');
+        let missing = missing_chars(super::FIRA_MONO_MEDIUM, (' '..='~').chain(['•']));
         assert!(missing.is_empty(), "the password font lacks: {missing:?}");
     }
 

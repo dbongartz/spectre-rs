@@ -32,7 +32,7 @@ pyftsubset FiraMonoNerdFont-Medium.otf \
 
 # Only the icons in `fonts::icons`; add a code point here when adding an icon there.
 pyftsubset FiraMonoNerdFontPropo-Medium.otf \
-  --unicodes='U+23CE,U+E30D,U+F007,U+F042,U+F06E,U+F070,U+F084,U+F0AC,U+F186,U+F1DE' \
+  --unicodes='U+23CE,U+E30D,U+F007,U+F023,U+F02E,U+F042,U+F06E,U+F070,U+F084,U+F097,U+F0AC,U+F186,U+F1DE' \
   --name-IDs='*' --name-languages='*' --notdef-outline \
   --output-file=FiraMonoNerdFontPropo-Medium-Icons.otf
 ```

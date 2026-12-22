@@ -1,12 +1,14 @@
 //! Reusable controls, drawn in the app's theme.
 
+use std::num::NonZeroU32;
+
 use egui::{Color32, RichText};
-use spectre_rs_core::PwType;
 
 use crate::fonts;
+use crate::state::Output;
 use crate::theme::{
     CORNER_RADIUS, FIELD_HEIGHT, FIELD_PADDING, HIGHLIGHT_INSET, HIGHLIGHT_RADIUS, HINT_SIZE,
-    ICON_SIZE, POPUP_ROW_HEIGHT, STEPPER_SEGMENT, TEXT_SIZE, colors,
+    ICON_SIZE, OUTPUT_MENU_WIDTH, POPUP_ROW_HEIGHT, STEPPER_SEGMENT, TEXT_SIZE, colors,
 };
 
 /// The icon in front of a form row. Screen readers announce it as `name`, the row's label; the
@@ -52,48 +54,25 @@ pub fn forget_undo_history(ctx: &egui::Context, id: egui::Id) {
     }
 }
 
-pub fn password_type_selector(ui: &mut egui::Ui, pw_type: &mut PwType, width: f32) {
+/// The menu of what to generate: a type of password, a login name or a security answer.
+pub fn output_selector(ui: &mut egui::Ui, output: &mut Output, width: f32) {
     let response = egui::ComboBox::from_id_salt("password_type")
-        .selected_text(RichText::new(format!("{pw_type:?}")).size(TEXT_SIZE))
+        .selected_text(RichText::new(output_name(*output)).size(TEXT_SIZE))
         .width(width)
+        // Tall enough for all choices, without scrolling.
+        .height(f32::INFINITY)
         .show_ui(ui, |ui| {
-            let c = colors(ui);
-            // Compact rows, so all six types fit below the field without scrolling.
+            ui.set_min_width(OUTPUT_MENU_WIDTH);
             ui.spacing_mut().interact_size.y = POPUP_ROW_HEIGHT;
             ui.spacing_mut().item_spacing.y = 2.0;
             ui.with_layout(egui::Layout::top_down_justified(egui::Align::LEFT), |ui| {
-                for (value, name, detail) in [
-                    (PwType::Maximum, "Maximum", "20 · symbols"),
-                    (PwType::Long, "Long", "14 · symbols"),
-                    (PwType::Medium, "Medium", "8 · symbols"),
-                    (PwType::Basic, "Basic", "8 · no symbols"),
-                    (PwType::Short, "Short", "4 · no symbols"),
-                    (PwType::Pin, "Pin", "4 · digits"),
-                ] {
-                    let selected = *pw_type == value;
-                    let response =
-                        ui.selectable_value(pw_type, value, RichText::new(name).size(TEXT_SIZE));
-                    response.widget_info(|| {
-                        egui::WidgetInfo::selected(
-                            egui::Role::Button,
-                            true,
-                            selected,
-                            format!("{name}, {detail}"),
-                        )
-                    });
-                    // The length, right-aligned in muted text, so types compare at a glance.
-                    let padding = ui.spacing().button_padding.x;
-                    ui.painter().text(
-                        egui::pos2(response.rect.right() - padding, response.rect.center().y),
-                        egui::Align2::RIGHT_CENTER,
-                        detail,
-                        egui::FontId::proportional(HINT_SIZE + 1.0),
-                        if selected {
-                            c.selected_detail
-                        } else {
-                            c.muted_text
-                        },
-                    );
+                for choice in Output::choices() {
+                    let kind = choice.result_type;
+                    let detail = format!("{} · {}", kind.length(), kind.characters());
+                    let selected = *output == choice;
+                    if detail_row(ui, selected, &output_name(choice), &detail).clicked() {
+                        *output = choice;
+                    }
                 }
             });
         })
@@ -102,55 +81,127 @@ pub fn password_type_selector(ui: &mut egui::Ui, pw_type: &mut PwType, width: f3
     focus_ring(ui, &response, response.rect, CORNER_RADIUS);
 }
 
-/// A flat button that reacts across all of `rect`, with a rounded highlight inset inside it.
-///
-/// Drawn by hand because the theme's minimum widget height (the field height) would otherwise
-/// make a smaller `Button` overflow `rect` and shift its hover frame off-center.
-pub fn icon_button(
-    ui: &mut egui::Ui,
-    rect: egui::Rect,
-    id_salt: &str,
-    glyph: &str,
-    font: egui::FontId,
-    label: &str,
-    enabled: bool,
-) -> egui::Response {
-    let sense = if enabled {
-        egui::Sense::click()
-    } else {
-        egui::Sense::hover()
-    };
-    let response = ui
-        .interact(rect, ui.scope_id().with(id_salt), sense)
-        .on_hover_text(label);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
-
-    let c = colors(ui);
-    let highlight = highlight_rect(rect);
-    if enabled && (response.hovered() || response.has_focus()) {
-        let fill = if response.is_pointer_button_down_on() {
-            c.control_active
-        } else {
-            c.control_hover
-        };
-        ui.painter().rect_filled(highlight, HIGHLIGHT_RADIUS, fill);
+fn output_name(output: Output) -> String {
+    match output {
+        Output::LOGIN_NAME => "Login name".to_owned(),
+        Output::SECURITY_ANSWER => "Security answer".to_owned(),
+        Output { result_type, .. } => capitalized(result_type.name()),
     }
-    focus_ring(ui, &response, highlight, HIGHLIGHT_RADIUS);
-    let color = if !enabled {
-        c.disabled_icon
-    } else if response.hovered() {
-        c.text
+}
+
+/// `name` with its first letter, which must be ASCII, in upper case.
+pub fn capitalized(name: &str) -> String {
+    let mut name = name.to_owned();
+    if let Some(first) = name.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
+    name
+}
+
+/// A row in a popup list: a name, and at the right end a muted detail to compare them by. A name
+/// too long for the row is cut short.
+pub fn detail_row(ui: &mut egui::Ui, selected: bool, name: &str, detail: &str) -> egui::Response {
+    let c = colors(ui);
+    let detail_color = if selected {
+        c.selected_detail
     } else {
         c.muted_text
     };
-    ui.painter().text(
-        highlight.center(),
-        egui::Align2::CENTER_CENTER,
-        glyph,
-        font,
-        color,
+    let right_text = RichText::new(detail)
+        .size(HINT_SIZE + 1.0)
+        .color(detail_color);
+    let response = ui.add(
+        egui::Button::selectable(selected, RichText::new(name).size(TEXT_SIZE))
+            .right_text(right_text)
+            .truncate(),
     );
+    response.widget_info(|| {
+        let label = format!("{name}, {detail}");
+        egui::WidgetInfo::selected(egui::Role::Button, true, selected, label)
+    });
     response
+}
+
+/// A flat button that reacts across all of its rectangle, with a rounded highlight inset inside.
+///
+/// Drawn by hand because the theme's minimum widget height (the field height) would otherwise
+/// make a smaller `Button` overflow the rectangle and shift its hover frame off-center.
+pub struct IconButton<'a> {
+    id_salt: &'a str,
+    glyph: &'a str,
+    font: egui::FontId,
+    label: &'a str,
+    enabled: bool,
+}
+
+impl<'a> IconButton<'a> {
+    /// `label` is the tooltip, and what screen readers announce.
+    pub fn new(id_salt: &'a str, glyph: &'a str, label: &'a str) -> Self {
+        Self {
+            id_salt,
+            glyph,
+            font: fonts::icon(ICON_SIZE),
+            label,
+            enabled: true,
+        }
+    }
+
+    /// Draws the glyph in `font` rather than the icon font.
+    pub fn font(mut self, font: egui::FontId) -> Self {
+        self.font = font;
+        self
+    }
+
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+
+    pub fn show(self, ui: &mut egui::Ui, rect: egui::Rect) -> egui::Response {
+        let Self {
+            id_salt,
+            glyph,
+            font,
+            label,
+            enabled,
+        } = self;
+        let sense = if enabled {
+            egui::Sense::click()
+        } else {
+            egui::Sense::hover()
+        };
+        let response = ui
+            .interact(rect, ui.scope_id().with(id_salt), sense)
+            .on_hover_text(label);
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
+
+        let c = colors(ui);
+        let highlight = highlight_rect(rect);
+        if enabled && (response.hovered() || response.has_focus()) {
+            let fill = if response.is_pointer_button_down_on() {
+                c.control_active
+            } else {
+                c.control_hover
+            };
+            ui.painter().rect_filled(highlight, HIGHLIGHT_RADIUS, fill);
+        }
+        focus_ring(ui, &response, highlight, HIGHLIGHT_RADIUS);
+        let color = if !enabled {
+            c.disabled_icon
+        } else if response.hovered() {
+            c.text
+        } else {
+            c.muted_text
+        };
+        ui.painter().text(
+            highlight.center(),
+            egui::Align2::CENTER_CENTER,
+            glyph,
+            font,
+            color,
+        );
+        response
+    }
 }
 
 /// A visible keyboard-focus indicator (WCAG 2.4.7) for widgets that have no outline of their own.
@@ -174,8 +225,11 @@ fn highlight_rect(rect: egui::Rect) -> egui::Rect {
 }
 
 /// A `[−] n [+]` stepper for the password counter; the number can also be dragged or typed.
-pub fn counter_stepper(ui: &mut egui::Ui, counter: &mut u32, width: f32) {
+///
+/// Disabled, it shows 1, the counter that login names and answers always use.
+pub fn counter_stepper(ui: &mut egui::Ui, counter: &mut NonZeroU32, width: f32, enabled: bool) {
     let c = colors(ui);
+    let mut value = if enabled { counter.get() } else { 1 };
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, FIELD_HEIGHT), egui::Sense::hover());
     ui.painter().rect_filled(rect, CORNER_RADIUS, c.control);
 
@@ -185,17 +239,13 @@ pub fn counter_stepper(ui: &mut egui::Ui, counter: &mut u32, width: f32) {
         .with_min_x(minus_rect.right())
         .with_max_x(plus_rect.left());
 
-    let minus = icon_button(
-        ui,
-        minus_rect,
-        "counter_minus",
-        "\u{2212}",
-        egui::FontId::proportional(TEXT_SIZE),
-        "Previous counter",
-        *counter > 1,
-    );
+    let number_font = egui::FontId::proportional(TEXT_SIZE);
+    let minus = IconButton::new("counter_minus", "\u{2212}", "Previous counter")
+        .font(number_font.clone())
+        .enabled(enabled && value > 1)
+        .show(ui, minus_rect);
     if minus.clicked() {
-        *counter = counter.saturating_sub(1).max(1);
+        value -= 1;
     }
     ui.scope(|ui| {
         let counter_style = egui::TextStyle::Name("counter".into());
@@ -219,27 +269,30 @@ pub fn counter_stepper(ui: &mut egui::Ui, counter: &mut u32, width: f32) {
             state.bg_stroke = egui::Stroke::NONE;
             state.expansion = 0.0;
         }
-        let value = ui
+        if !enabled {
+            ui.disable();
+        }
+        let number = ui
             .put(
                 value_highlight,
-                egui::DragValue::new(counter).range(1..=u32::MAX).speed(0.1),
+                egui::DragValue::new(&mut value)
+                    .range(1..=u32::MAX)
+                    .speed(0.1),
             )
             .on_hover_text("Counter. Drag or type to change it.");
-        focus_ring(ui, &value, value_highlight, HIGHLIGHT_RADIUS);
+        focus_ring(ui, &number, value_highlight, HIGHLIGHT_RADIUS);
     });
 
     // Created after the number, so Tab visits the segments in the order they are drawn.
-    let plus = icon_button(
-        ui,
-        plus_rect,
-        "counter_plus",
-        "+",
-        egui::FontId::proportional(TEXT_SIZE),
-        "Next counter",
-        *counter < u32::MAX,
-    );
+    let plus = IconButton::new("counter_plus", "+", "Next counter")
+        .font(number_font)
+        .enabled(enabled && value < u32::MAX)
+        .show(ui, plus_rect);
     if plus.clicked() {
-        *counter = counter.saturating_add(1);
+        value += 1;
+    }
+    if enabled && let Some(value) = NonZeroU32::new(value) {
+        *counter = value;
     }
 
     // Dividers go on top so the hover fills of the segments don't cover them.

@@ -2,7 +2,9 @@
 name = "spectre-rs-gui"
 version.workspace = true
 license.workspace = true
-edition = "2024"
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
 description = "Spectre password manager UI written in Rust."
 
 [features]
@@ -17,7 +19,8 @@ eframe = { version = "0.37.0", default-features = false, features = [
   "clipboard",
   "persistence",
   "wgpu_no_default_features",
-  "wayland"
+  "wayland",
+  "x11",
 ] }
 egui = "0.37.0"
 egui_inspection = { version = "0.37.0", optional = true, default-features = false, features = ["plugin"] }
@@ -27,12 +30,20 @@ log = "0.4"
 # keep passwords out of clipboard-manager histories.
 arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
 secstr = "0.5"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
 zeroize = "1.9"
-wgpu = { version = "30.0", default-features = false, features = [
-  "parking_lot",
-  "std",
-  "vulkan",
-] }
+wgpu = { version = "30.0", default-features = false, features = ["parking_lot", "std"] }
+
+# Each platform's own graphics API. Without one the app builds, but panics when it starts.
+[target.'cfg(target_os = "macos")'.dependencies]
+wgpu = { version = "30.0", default-features = false, features = ["metal"] }
+
+[target.'cfg(windows)'.dependencies]
+wgpu = { version = "30.0", default-features = false, features = ["dx12", "vulkan"] }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+wgpu = { version = "30.0", default-features = false, features = ["vulkan"] }
 
 [dev-dependencies]
 # Already in the tree through epaint; used to check glyph coverage of the bundled fonts.
