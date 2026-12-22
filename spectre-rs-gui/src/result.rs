@@ -9,7 +9,7 @@ use crate::APP_TITLE;
 use crate::app::App;
 use crate::fonts;
 use crate::theme::{
-    self, COPY_BUTTON_WIDTH, CORNER_RADIUS, FIELD_HEIGHT, FORM_WIDTH, HIGHLIGHT_INSET, HINT_SIZE,
+    self, COPY_BUTTON_WIDTH, CORNER_RADIUS, FIELD_HEIGHT, HIGHLIGHT_INSET, HINT_SIZE,
     PASSWORD_MARGIN, PASSWORD_SIZE, SMALL_BUTTON_SIZE, TEXT_SIZE, colors,
 };
 use crate::widgets::{IconButton, focus_ring};
@@ -55,7 +55,7 @@ impl App {
         };
         // A fixed-height row, so the button below stays put when the size changes.
         let row_height = ui.fonts_mut(|fonts| fonts.row_height(&fonts::password(PASSWORD_SIZE)));
-        let row = ui.allocate_ui_with_layout(
+        ui.allocate_ui_with_layout(
             egui::vec2(ui.available_width(), row_height),
             egui::Layout::centered_and_justified(egui::Direction::TopDown),
             |ui| {
@@ -63,25 +63,6 @@ impl App {
                 ui.add(egui::Label::new(text).selectable(!self.hide_password));
             },
         );
-
-        // Below the one in the secret field, which is a square at the right end of the form.
-        let row = row.response.rect;
-        let form_right = row.center().x + FORM_WIDTH * 0.5;
-        let eye = egui::Rect::from_center_size(
-            egui::pos2(form_right - FIELD_HEIGHT * 0.5, row.center().y),
-            egui::Vec2::splat(SMALL_BUTTON_SIZE),
-        );
-        let (glyph, label) = if self.hide_password {
-            (fonts::icons::EYE_SLASH, "Show password")
-        } else {
-            (fonts::icons::EYE, "Hide password")
-        };
-        if IconButton::new("password_visibility", glyph, label)
-            .show(ui, eye)
-            .clicked()
-        {
-            self.hide_password = !self.hide_password;
-        }
     }
 
     fn show_copy_button(&mut self, ui: &mut egui::Ui) {
@@ -161,7 +142,8 @@ impl App {
         }
     }
 
-    /// The bottom row: the theme switch and the lock at the left, the version at the right.
+    /// The bottom row: the theme switch, the lock and the toggle that hides the password at the
+    /// left, the version at the right.
     pub fn show_footer(&mut self, ui: &mut egui::Ui) {
         let content = ui.max_rect();
         // The highlight of the first button lines up with the panel's margins.
@@ -185,6 +167,17 @@ impl App {
         if lock.clicked() {
             let effect = self.model.lock();
             self.run(Some(effect), ui.ctx());
+        }
+
+        let eye_rect = lock_rect.translate(egui::vec2(SMALL_BUTTON_SIZE, 0.0));
+        let (glyph, label) = if self.hide_password {
+            (fonts::icons::EYE_SLASH, "Show password")
+        } else {
+            (fonts::icons::EYE, "Hide password")
+        };
+        let eye = IconButton::new("password_visibility", glyph, label).show(ui, eye_rect);
+        if eye.clicked() {
+            self.hide_password = !self.hide_password;
         }
 
         let row = content

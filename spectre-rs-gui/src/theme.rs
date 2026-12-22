@@ -27,8 +27,8 @@ pub const HINT_SIZE: f32 = 12.0;
 pub const OUTPUT_MENU_ROW_HEIGHT: f32 = 22.0;
 pub const POPUP_ROW_HEIGHT: f32 = 28.0;
 pub const PASSWORD_SIZE: f32 = 36.0;
-/// Room left on either side of the password before it is shrunk to fit; its button goes there.
-pub const PASSWORD_MARGIN: f32 = 56.0;
+/// Room left on either side of the password before it is shrunk to fit.
+pub const PASSWORD_MARGIN: f32 = 20.0;
 pub const COPY_BUTTON_WIDTH: f32 = 184.0;
 pub const IDENTICON_SIZE: f32 = 17.0;
 pub const IDENTICON_CHIP_MIN_WIDTH: f32 = 47.0;
