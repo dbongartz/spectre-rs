@@ -1,0 +1,26 @@
+name: Audit
+
+on:
+  push:
+    branches: [main]
+    paths: ["**/Cargo.toml", Cargo.lock, .github/workflows/audit.yml]
+  pull_request:
+    paths: ["**/Cargo.toml", Cargo.lock, .github/workflows/audit.yml]
+  # New advisories turn up without anything changing here.
+  schedule:
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Known vulnerabilities
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+
+      - run: cargo audit --deny yanked
