@@ -8,7 +8,7 @@ use crate::fonts;
 use crate::state::Output;
 use crate::theme::{
     CORNER_RADIUS, FIELD_HEIGHT, FIELD_PADDING, HIGHLIGHT_INSET, HIGHLIGHT_RADIUS, HINT_SIZE,
-    ICON_SIZE, OUTPUT_MENU_WIDTH, POPUP_ROW_HEIGHT, STEPPER_SEGMENT, TEXT_SIZE, colors,
+    ICON_SIZE, OUTPUT_MENU_ROW_HEIGHT, POPUP_TEXT_SIZE, STEPPER_SEGMENT, TEXT_SIZE, colors,
 };
 
 /// The icon in front of a form row. Screen readers announce it as `name`, the row's label; the
@@ -62,9 +62,12 @@ pub fn output_selector(ui: &mut egui::Ui, output: &mut Output, width: f32) {
         // Tall enough for all choices, without scrolling.
         .height(f32::INFINITY)
         .show_ui(ui, |ui| {
-            ui.set_min_width(OUTPUT_MENU_WIDTH);
-            ui.spacing_mut().interact_size.y = POPUP_ROW_HEIGHT;
-            ui.spacing_mut().item_spacing.y = 2.0;
+            let spacing = ui.spacing_mut();
+            spacing.interact_size.y = OUTPUT_MENU_ROW_HEIGHT;
+            // Lines the names up with the text of the button above.
+            let padding = f32::from(FIELD_PADDING - spacing.menu_margin.left);
+            spacing.button_padding = egui::vec2(padding, 0.0);
+            spacing.item_spacing.y = 0.0;
             ui.with_layout(egui::Layout::top_down_justified(egui::Align::LEFT), |ui| {
                 for choice in Output::choices() {
                     let kind = choice.result_type;
@@ -107,11 +110,9 @@ pub fn detail_row(ui: &mut egui::Ui, selected: bool, name: &str, detail: &str) -
     } else {
         c.muted_text
     };
-    let right_text = RichText::new(detail)
-        .size(HINT_SIZE + 1.0)
-        .color(detail_color);
+    let right_text = RichText::new(detail).size(HINT_SIZE).color(detail_color);
     let response = ui.add(
-        egui::Button::selectable(selected, RichText::new(name).size(TEXT_SIZE))
+        egui::Button::selectable(selected, RichText::new(name).size(POPUP_TEXT_SIZE))
             .right_text(right_text)
             .truncate(),
     );

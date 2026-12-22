@@ -8,10 +8,10 @@ use crate::app::App;
 use crate::fonts;
 use crate::sites::Site;
 use crate::theme::{
-    CORNER_RADIUS, FIELD_GAP, FIELD_HEIGHT, FIELD_PADDING, FIELD_WIDTH, HIGHLIGHT_INSET,
-    HIGHLIGHT_RADIUS, HINT_SIZE, ICON_SIZE, IDENTICON_CHIP_MIN_WIDTH, IDENTICON_SIZE, LABEL_WIDTH,
-    POPUP_ROW_HEIGHT, ROW_GAP, SECRET_TRAILING_WIDTH, SITE_TRAILING_WIDTH, TEXT_SIZE, TYPE_WIDTH,
-    colors,
+    CORNER_RADIUS, FIELD_GAP, FIELD_HEIGHT, FIELD_PADDING, FIELD_WIDTH, FORM_WIDTH,
+    HIGHLIGHT_INSET, HIGHLIGHT_RADIUS, HINT_SIZE, ICON_SIZE, IDENTICON_CHIP_MIN_WIDTH,
+    IDENTICON_SIZE, LABEL_WIDTH, POPUP_ROW_HEIGHT, ROW_GAP, SECRET_TRAILING_WIDTH,
+    SITE_TRAILING_WIDTH, TEXT_SIZE, TYPE_WIDTH, colors,
 };
 use crate::widgets::{
     IconButton, capitalized, counter_stepper, detail_row, forget_undo_history, output_selector,
@@ -43,12 +43,11 @@ pub struct Suggestions {
 
 impl App {
     pub fn show_form(&mut self, ui: &mut egui::Ui) {
-        let form_width = LABEL_WIDTH + FIELD_GAP + FIELD_WIDTH;
         let field_width = FIELD_WIDTH.min(ui.available_width() - LABEL_WIDTH - FIELD_GAP);
 
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            ui.add_space(((ui.available_width() - form_width) * 0.5).max(0.0));
+            ui.add_space(((ui.available_width() - FORM_WIDTH) * 0.5).max(0.0));
             egui::Grid::new("form_fields")
                 .num_columns(2)
                 .min_col_width(LABEL_WIDTH)

@@ -10,7 +10,7 @@ use crate::clipboard::PasswordClipboard;
 use crate::derive::KeyDeriver;
 use crate::form::{Field, Suggestions};
 use crate::sites::SiteList;
-use crate::state::{Effect, Input, Model};
+use crate::state::{Effect, Input, Model, Output};
 use crate::theme::{self, DEFAULT_ZOOM, WINDOW_SIZE};
 use crate::{fonts, result, sites_path};
 
@@ -26,6 +26,10 @@ struct Settings {
     theme: egui::ThemePreference,
     zoom: f32,
     hide_password: bool,
+    /// The [`Output::id`] of what was last chosen to be generated. Optional, so that settings
+    /// saved before this was added still load.
+    #[serde(default)]
+    output: Option<String>,
 }
 
 pub struct App {
@@ -68,10 +72,16 @@ impl App {
         let (sites, loaded) = SiteList::load(sites_path());
         let problem = loaded.err().map(|error| {
             log::error!("Failed to read the remembered sites: {error}");
-            "Your remembered sites could not be read.".to_owned()
+            "Couldn't read your remembered sites.".to_owned()
         });
         let mut input = Input::default();
         input.user_name = user_name.unwrap_or_default();
+        let saved_output = settings
+            .as_ref()
+            .and_then(|settings| settings.output.as_deref());
+        if let Some(output) = saved_output.and_then(Output::from_id) {
+            input.output = output;
+        }
         let focus = if input.user_name.is_empty() {
             Field::User
         } else {
@@ -120,7 +130,7 @@ impl App {
     pub fn report(&mut self, result: std::io::Result<()>) {
         self.problem = result.err().map(|error| {
             log::error!("Failed to save the remembered sites: {error}");
-            "Your remembered sites could not be saved.".to_owned()
+            "Couldn't save your remembered sites.".to_owned()
         });
     }
 
@@ -195,6 +205,7 @@ impl eframe::App for App {
             theme: self.ctx.options(|options| options.theme_preference),
             zoom: self.ctx.zoom_factor(),
             hide_password: self.hide_password,
+            output: Some(self.model.chosen_output().id().to_owned()),
         };
         eframe::set_value(storage, SETTINGS_KEY, &settings);
         // Written by older versions; see `persist_egui_memory`.

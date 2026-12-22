@@ -61,6 +61,15 @@ impl Output {
             .chain([Self::LOGIN_NAME, Self::SECURITY_ANSWER])
     }
 
+    /// The name to save this choice under. Unique, as passwords are never names or phrases.
+    pub fn id(self) -> &'static str {
+        self.result_type.name()
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::choices().find(|choice| choice.id() == id)
+    }
+
     pub fn is_password(self) -> bool {
         self.purpose == Purpose::Authentication
     }
@@ -300,6 +309,12 @@ impl Model {
             self.input.counter = counter;
         }
         self.site_changed();
+    }
+
+    /// What the user last chose to generate, leaving aside the settings of a remembered site.
+    pub fn chosen_output(&self) -> Output {
+        self.before_remembered
+            .map_or(self.input.output, |(output, _)| output)
     }
 
     /// The type or counter changed.
@@ -685,11 +700,20 @@ mod tests {
         model.input.site_name = "a.com".to_owned();
         model.site_name_changed(Some(&remembered));
         assert_eq!(model.site(), Some(remembered));
+        assert_eq!(model.chosen_output(), Output::password(ResultType::Long));
 
         // Still typing, it turns out: this is a different site.
         model.input.site_name = "a.com.au".to_owned();
         model.site_name_changed(None);
         assert_eq!(model.site(), Some(site("a.com.au", ResultType::Long, 1)));
+    }
+
+    #[test]
+    fn every_choice_can_be_saved() {
+        for choice in Output::choices() {
+            assert_eq!(Output::from_id(choice.id()), Some(choice));
+        }
+        assert_eq!(Output::from_id("no such type"), None);
     }
 
     #[test]

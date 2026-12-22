@@ -68,12 +68,12 @@ fn import_sites(file: &Path) -> Result<(), Box<dyn Error>> {
     let import = sites::parse_export(&std::fs::read(file)?)
         .map_err(|error| format!("{} is not a Spectre export: {error}", file.display()))?;
     let (mut remembered, loaded) = sites::SiteList::load(sites_path());
-    loaded.map_err(|error| format!("The remembered sites could not be read: {error}"))?;
+    loaded.map_err(|error| format!("Couldn't read your remembered sites: {error}"))?;
 
     let added = remembered.add_new(import.sites)?;
     println!("Added {added} sites.");
     if !import.skipped.is_empty() {
-        println!("Skipped, because this app would give a different password for them:");
+        println!("Skipped these, because this app would generate a different password for them:");
         for name in import.skipped {
             println!("  {name}");
         }

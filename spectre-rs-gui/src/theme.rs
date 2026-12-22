@@ -5,7 +5,7 @@ use egui::{Color32, Theme, ThemePreference};
 use spectre_rs_core::identicon::IdenticonColor;
 
 /// Window content size in egui points. The window grows with the zoom instead of reflowing.
-pub const WINDOW_SIZE: egui::Vec2 = egui::vec2(436.0, 484.0);
+pub const WINDOW_SIZE: egui::Vec2 = egui::vec2(436.0, 420.0);
 pub const DEFAULT_ZOOM: f32 = 1.1;
 
 pub const LABEL_WIDTH: f32 = 28.0;
@@ -15,17 +15,20 @@ pub const ROW_GAP: f32 = 12.0;
 pub const FIELD_PADDING: i8 = 12;
 pub const FIELD_WIDTH: f32 = 344.0;
 pub const FIELD_HEIGHT: f32 = 44.0;
+pub const FORM_WIDTH: f32 = LABEL_WIDTH + FIELD_GAP + FIELD_WIDTH;
 pub const TYPE_WIDTH: f32 = 204.0;
 pub const CORNER_RADIUS: u8 = 9;
 pub const ICON_SIZE: f32 = 16.0;
 pub const TEXT_SIZE: f32 = 16.0;
+/// Names in popup lists: a little smaller than in the fields, to leave room for the details.
+pub const POPUP_TEXT_SIZE: f32 = 15.0;
 pub const HINT_SIZE: f32 = 12.0;
-/// Wide enough for the longest name and its detail side by side.
-pub const OUTPUT_MENU_WIDTH: f32 = 224.0;
-pub const POPUP_ROW_HEIGHT: f32 = 25.0;
+/// Low enough for all choices to fit between their button and the bottom of the window.
+pub const OUTPUT_MENU_ROW_HEIGHT: f32 = 22.0;
+pub const POPUP_ROW_HEIGHT: f32 = 28.0;
 pub const PASSWORD_SIZE: f32 = 36.0;
 /// Room left on either side of the password before it is shrunk to fit; its button goes there.
-pub const PASSWORD_MARGIN: f32 = 40.0;
+pub const PASSWORD_MARGIN: f32 = 56.0;
 pub const COPY_BUTTON_WIDTH: f32 = 184.0;
 pub const IDENTICON_SIZE: f32 = 17.0;
 pub const IDENTICON_CHIP_MIN_WIDTH: f32 = 47.0;
@@ -225,6 +228,8 @@ pub fn apply(ctx: &egui::Context) {
             widgets.open.bg_stroke = egui::Stroke::NONE;
 
             style.spacing.interact_size.y = FIELD_HEIGHT;
+            // Wrap long tooltips, which would otherwise be cut off at the edge of the window.
+            style.spacing.tooltip_width = 300.0;
             style.spacing.button_padding = egui::vec2(FIELD_PADDING.into(), 4.0);
         });
     }

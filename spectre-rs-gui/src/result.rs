@@ -9,7 +9,7 @@ use crate::APP_TITLE;
 use crate::app::App;
 use crate::fonts;
 use crate::theme::{
-    self, COPY_BUTTON_WIDTH, CORNER_RADIUS, FIELD_HEIGHT, HIGHLIGHT_INSET, HINT_SIZE,
+    self, COPY_BUTTON_WIDTH, CORNER_RADIUS, FIELD_HEIGHT, FORM_WIDTH, HIGHLIGHT_INSET, HINT_SIZE,
     PASSWORD_MARGIN, PASSWORD_SIZE, SMALL_BUTTON_SIZE, TEXT_SIZE, colors,
 };
 use crate::widgets::{IconButton, focus_ring};
@@ -64,9 +64,11 @@ impl App {
             },
         );
 
+        // Below the one in the secret field, which is a square at the right end of the form.
         let row = row.response.rect;
+        let form_right = row.center().x + FORM_WIDTH * 0.5;
         let eye = egui::Rect::from_center_size(
-            egui::pos2(row.right() - SMALL_BUTTON_SIZE * 0.5, row.center().y),
+            egui::pos2(form_right - FIELD_HEIGHT * 0.5, row.center().y),
             egui::Vec2::splat(SMALL_BUTTON_SIZE),
         );
         let (glyph, label) = if self.hide_password {
@@ -115,39 +117,47 @@ impl App {
                 )
             })
             .inner
-            .on_hover_text("Enter in any field, or Ctrl+C, also copies the password.");
+            .on_hover_text("You can also press Enter in any field, or Ctrl+C.");
         focus_ring(ui, &copy_button, copy_button.rect, CORNER_RADIUS);
         if copy_button.clicked() {
             self.copy_password(ui.ctx());
         }
     }
 
-    /// The clipboard countdown, and warnings about things that are easily missed.
+    /// The most important warning, if any, and the clipboard countdown. There is room for these
+    /// two lines above the footer, but not for more.
     fn show_notes(&self, ui: &mut egui::Ui) {
         let c = colors(ui);
         let mut note = |text: &str, color| {
             ui.label(RichText::new(text).size(HINT_SIZE).color(color));
         };
-        if self.model.has_failed() {
-            note(
-                "The password could not be derived. Please restart the app.",
-                c.warning,
-            );
-        }
-        if let Some(problem) = &self.problem {
-            note(problem, c.warning);
-        }
-        let input = &self.model.input;
-        for (name, text) in [("user", &input.user_name), ("site", &input.site_name)] {
-            if has_stray_space(text) {
-                let text = format!("The {name} name starts or ends with a space, which counts.");
-                note(&text, c.warning);
-            }
+        if let Some(warning) = self.warning() {
+            note(warning, c.warning);
         }
         if let Some(remaining) = self.clipboard.remaining(Instant::now()) {
             // Round up, so the countdown reads 30 right after copying and 1 just before clearing.
             let seconds = remaining.as_millis().div_ceil(1000);
             note(&format!("Clipboard clears in {seconds} s"), c.muted_text);
+        }
+    }
+
+    /// What the user most needs to know about, of all that is wrong or easily missed.
+    fn warning(&self) -> Option<&str> {
+        if self.model.has_failed() {
+            return Some("Couldn't generate the password. Please restart the app.");
+        }
+        if let Some(problem) = &self.problem {
+            return Some(problem);
+        }
+        let input = &self.model.input;
+        match (
+            has_stray_space(&input.user_name),
+            has_stray_space(&input.site_name),
+        ) {
+            (true, true) => Some("The extra spaces in both names change your password."),
+            (true, false) => Some("The extra space in the user name changes your password."),
+            (false, true) => Some("The extra space in the site name changes your password."),
+            (false, false) => None,
         }
     }
 
@@ -168,7 +178,7 @@ impl App {
         let lock = IconButton::new(
             "lock",
             fonts::icons::LOCK,
-            "Lock: forget the secret and clear the clipboard. Happens by itself after 5 minutes.",
+            "Lock and clear the clipboard. This also happens after 5 minutes without use.",
         )
         .enabled(!self.model.input.user_secret.is_empty())
         .show(ui, lock_rect);

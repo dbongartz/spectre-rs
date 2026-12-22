@@ -11,8 +11,8 @@ Site passwords stay the same. These don't:
   before you update.
 - `--purpose ident` and `rec` now default to the types `name` and `phrase`, like other clients. They
   used to default to `long`.
-- **The GUI starts on Long** instead of Medium, like the CLI and other clients. Pick Medium for the
-  sites you used it for, and remember them if you like.
+- **The GUI starts on Long** instead of Medium, like the CLI and other clients. Pick Medium if that's
+  what you used; the GUI remembers your choice from then on.
 - Counter 0 is refused. Other clients take it to mean a time-based password.
 
 ### Security
