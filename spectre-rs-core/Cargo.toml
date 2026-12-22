@@ -1,12 +1,15 @@
 [package]
 name = "spectre-rs-core"
-version = "0.2.0"
-edition = "2024"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
 description = "A clone of the spectre password manager library written in Rust."
 
 [dependencies]
-hmac = "0.13.0"
+hmac = { version = "0.13.0", features = ["zeroize"] }
 scrypt = { version = "0.12.0", default-features = false }
 secstr = "0.5.1"
-sha2 = "0.11"
+sha2 = { version = "0.11", features = ["zeroize"] }
+zeroize = "1.9"
