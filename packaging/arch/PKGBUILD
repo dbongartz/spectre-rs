@@ -1,11 +1,15 @@
 pkgname=spectre-rs-git
-pkgver=0.2.4.r35.g3b3caca
+pkgver=0.4.0.r59.g95e83d7
 pkgrel=1
 pkgdesc="Spectre-compatible password manager CLI and GUI (development version)"
 arch=('x86_64' 'aarch64')
 url="https://github.com/dbongartz/spectre-rs"
 license=('MIT OR Apache-2.0' 'OFL-1.1')
-depends=('gcc-libs' 'vulkan-icd-loader' 'wayland')
+depends=('gcc-libs' 'libxkbcommon' 'vulkan-icd-loader' 'wayland')
+optdepends=('libx11: run on X11'
+            'libxcursor: run on X11'
+            'libxi: run on X11'
+            'libxkbcommon-x11: run on X11')
 makedepends=('cargo' 'git' 'jq')
 source=("git+https://github.com/dbongartz/spectre-rs.git#branch=main")
 sha256sums=('SKIP')
