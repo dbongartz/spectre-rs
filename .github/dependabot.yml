@@ -1,16 +1,7 @@
 version: 2
 updates:
-  - package-ecosystem: cargo
-    directory: /
-    schedule:
-      interval: monthly
-    groups:
-      # These have to move together.
-      egui:
-        patterns: [eframe, "egui*", wgpu]
-      other:
-        patterns: ["*"]
-  # Also keeps the pinned commits of the actions up to date.
+  # Keeps the pinned commits of the actions up to date. Crates are updated by hand; deny.toml covers
+  # the urgent cases.
   - package-ecosystem: github-actions
     directory: /
     schedule:
