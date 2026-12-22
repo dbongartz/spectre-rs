@@ -1,18 +1,25 @@
 use std::error::Error;
-use std::io::{self, BufRead};
+use std::fs::File;
+use std::io::{self, IsTerminal, Read, Write};
+use std::num::NonZeroU32;
 use std::process::ExitCode;
 
 use clap::{
     Parser,
-    builder::{Styles, styling::AnsiColor},
+    builder::{PossibleValue, PossibleValuesParser, Styles, TypedValueParser, styling::AnsiColor},
 };
 use colored::Colorize;
-use rustyline::{DefaultEditor, error::ReadlineError};
-use secstr::{SecStr, SecUtf8};
+use rustyline::{Behavior, Config, DefaultEditor, error::ReadlineError};
+use secstr::SecStr;
 use spectre_rs_core::{
-    get_site_password,
+    Purpose, ResultType, UserKey,
     identicon::{Identicon, IdenticonColor},
 };
+use zeroize::Zeroizing;
+
+/// Longest secret accepted on stdin. A fixed limit lets it be read into one buffer that is wiped
+/// afterwards, instead of a growing one that leaves copies behind.
+const MAX_STDIN_SECRET: usize = 4096;
 
 #[derive(Debug, Parser)]
 #[clap(version, about, author, long_about = None, styles = CLAP_STYLE)]
@@ -33,16 +40,17 @@ struct Args {
     #[clap(long, conflicts_with = "secret")]
     secret_stdin: bool,
 
-    /// Specify the type of password to generate.
-    #[clap(short = 't', long, value_enum, default_value_t=PwType::Long)]
-    pw_type: PwType,
+    /// The type of result to generate [default: long for auth, name for ident, phrase for rec].
+    #[clap(short = 't', long, value_parser = result_type_parser())]
+    pw_type: Option<ResultType>,
 
-    /// The value of the counter
-    #[clap(short = 'c', long, default_value_t = 1)]
-    counter: u32,
+    /// The counter: raise it when a site needs a new password.
+    #[clap(short = 'c', long, default_value_t = NonZeroU32::MIN)]
+    counter: NonZeroU32,
 
-    #[clap(short = 'p', long, value_enum, default_value_t = Scope::Authentication)]
-    purpose: Scope,
+    /// What the result is for.
+    #[clap(short = 'p', long, value_parser = purpose_parser(), default_value = "auth")]
+    purpose: Purpose,
 
     /// The site name to use.
     site_name: Option<String>,
@@ -84,50 +92,41 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<(), Box<dyn Error>> {
-    let Args {
-        user_name: provided_user_name,
-        site_name: provided_site_name,
-        secret,
-        secret_stdin,
-        pw_type,
-        counter,
-        purpose,
-    } = Args::parse();
+    let args = Args::parse();
 
-    // Prompting would read the names from the same stdin the secret is piped through.
-    if secret_stdin && (provided_user_name.is_none() || provided_site_name.is_none()) {
+    // Prompting would read the names from the same terminal a script runs in, or hang it.
+    if args.secret_stdin && (args.user_name.is_none() || args.site_name.is_none()) {
         return Err("--secret-stdin needs the user name and site name as arguments".into());
     }
 
-    let mut editor = DefaultEditor::new()?;
-    let user_name = read_name(&mut editor, provided_user_name, "Enter user name: ", "User")?;
-    let site_name = read_name(&mut editor, provided_site_name, "Enter site name: ", "Site")?;
-    let user_secret = read_user_secret(secret, secret_stdin)?;
+    let user_name = read_name(args.user_name, "Enter user name: ", "User")?;
+    let site_name = read_name(args.site_name, "Enter site name: ", "Site")?;
+    let user_secret = match args.secret {
+        Some(secret) => secret,
+        None if args.secret_stdin => read_secret_stdin()?,
+        None => prompt_secret()?,
+    };
     if user_secret.unsecure().is_empty() {
         return Err("secret cannot be empty".into());
     }
 
-    generate_and_print(
-        &user_name,
-        &user_secret,
-        &site_name,
-        counter,
-        pw_type,
-        purpose,
-    )
+    let result = UserKey::derive(&user_name, &user_secret)?
+        .site_key(&site_name, args.purpose, args.counter)?
+        .result(args.pw_type.unwrap_or(args.purpose.default_type()));
+    print_result(result.unsecure(), &Identicon::new(&user_name, &user_secret))?;
+    Ok(())
 }
 
 /// Returns the name as given, without trimming: whitespace is part of the name, as in every
 /// other Spectre client, so trimming it would derive different passwords.
 fn read_name(
-    editor: &mut DefaultEditor,
     provided_name: Option<String>,
     prompt: &str,
     name_kind: &str,
 ) -> Result<String, Box<dyn Error>> {
     let name = match provided_name {
         Some(name) => name,
-        None => read_prompt(editor, prompt)?,
+        None => prompt_line(prompt)?,
     };
     if name.trim().is_empty() {
         return Err(format!("{name_kind} name cannot be empty").into());
@@ -135,52 +134,18 @@ fn read_name(
     Ok(name)
 }
 
-fn read_user_secret(secret: Option<SecStr>, secret_stdin: bool) -> Result<SecStr, Box<dyn Error>> {
-    match (secret, secret_stdin) {
-        (Some(secret), _) => Ok(secret),
-        (None, true) => Ok(read_secret_stdin()?),
-        (None, false) => read_secret(),
-    }
-}
-
-fn generate_and_print(
-    user_name: &str,
-    user_secret: &SecStr,
-    site_name: &str,
-    counter: u32,
-    pw_type: PwType,
-    purpose: Scope,
-) -> Result<(), Box<dyn Error>> {
-    let site_password = get_site_password(
-        user_name,
-        user_secret,
-        site_name,
-        counter,
-        pw_type.into(),
-        purpose.into(),
-    )?;
-
-    print_password(&site_password, user_secret, user_name)?;
-    Ok(())
-}
-
-fn print_password(
-    site_password: &SecUtf8,
-    user_secret: &SecStr,
-    user_name: &str,
-) -> Result<(), Box<dyn Error>> {
-    let pw_str = site_password.unsecure();
-    let identicon = Identicon::new(user_name, user_secret);
-
-    use std::io::IsTerminal;
-    if !std::io::stdout().is_terminal() {
-        println!("{pw_str}");
+/// Writes the result and nothing else to a pipe or file; a terminal also gets the identicon.
+fn print_result(result: &str, identicon: &Identicon) -> io::Result<()> {
+    let mut stdout = io::stdout().lock();
+    let line = if stdout.is_terminal() {
+        let icon = identicon.to_string().color(terminal_color(identicon.color));
+        Zeroizing::new(format!("[ {icon} ]: {result}\n"))
     } else {
-        let identicon = identicon.to_string().color(terminal_color(identicon.color));
-        println!("[ {identicon} ]: {pw_str}");
-    }
-
-    Ok(())
+        Zeroizing::new(format!("{result}\n"))
+    };
+    // One write of a whole line goes straight out, without a copy staying in stdout's buffer.
+    stdout.write_all(line.as_bytes())?;
+    stdout.flush()
 }
 
 const fn terminal_color(color: IdenticonColor) -> colored::Color {
@@ -195,8 +160,10 @@ const fn terminal_color(color: IdenticonColor) -> colored::Color {
     }
 }
 
-fn read_prompt(editor: &mut DefaultEditor, prompt: &str) -> Result<String, Box<dyn Error>> {
-    match editor.readline(prompt) {
+/// Prompts on the terminal itself, so a redirected stdout receives only the result.
+fn prompt_line(prompt: &str) -> Result<String, Box<dyn Error>> {
+    let config = Config::builder().behavior(Behavior::PreferTerm).build();
+    match DefaultEditor::with_config(config)?.readline(prompt) {
         Ok(input) => Ok(input),
         Err(ReadlineError::Interrupted) => Err(Cancelled::Interrupted.into()),
         Err(ReadlineError::Eof) => Err(Cancelled::EndOfInput.into()),
@@ -204,7 +171,7 @@ fn read_prompt(editor: &mut DefaultEditor, prompt: &str) -> Result<String, Box<d
     }
 }
 
-fn read_secret() -> Result<SecStr, Box<dyn Error>> {
+fn prompt_secret() -> Result<SecStr, Box<dyn Error>> {
     let config = rpassword::ConfigBuilder::new()
         .password_feedback_mask('*')
         .build();
@@ -219,17 +186,90 @@ fn read_secret() -> Result<SecStr, Box<dyn Error>> {
     }
 }
 
-fn read_secret_stdin() -> io::Result<SecStr> {
-    let mut secret = String::new();
-    let bytes_read = io::stdin().lock().read_line(&mut secret)?;
-    if bytes_read == 0 {
-        return Err(io::Error::new(
-            io::ErrorKind::UnexpectedEof,
-            "no secret line was provided on stdin",
-        ));
+/// Reads the first line of stdin, without its line ending.
+fn read_secret_stdin() -> Result<SecStr, Box<dyn Error>> {
+    // Not through `io::stdin()`, whose buffer would keep an unwiped copy.
+    let line = read_line(&mut unbuffered_stdin()?)?;
+    let line = line.strip_suffix(b"\r").unwrap_or(&line);
+    std::str::from_utf8(line).map_err(|_| "the secret on stdin is not valid UTF-8")?;
+    Ok(SecStr::from(line))
+}
+
+fn read_line(input: &mut impl Read) -> Result<Zeroizing<Vec<u8>>, Box<dyn Error>> {
+    let mut line = Zeroizing::new(Vec::with_capacity(MAX_STDIN_SECRET));
+    let mut byte = Zeroizing::new([0u8]);
+    loop {
+        match input.read(&mut *byte) {
+            Ok(0) if line.is_empty() => return Err("no secret line was provided on stdin".into()),
+            Ok(0) => return Ok(line),
+            Ok(_) if byte[0] == b'\n' => return Ok(line),
+            Ok(_) if line.len() == MAX_STDIN_SECRET => {
+                return Err(format!("the secret is longer than {MAX_STDIN_SECRET} bytes").into());
+            }
+            Ok(_) => line.push(byte[0]),
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error.into()),
+        }
     }
-    secret.truncate(secret.trim_end_matches(['\r', '\n']).len());
-    Ok(SecStr::from(secret))
+}
+
+#[cfg(unix)]
+fn unbuffered_stdin() -> io::Result<File> {
+    use std::os::fd::AsFd;
+    Ok(File::from(io::stdin().as_fd().try_clone_to_owned()?))
+}
+
+#[cfg(windows)]
+fn unbuffered_stdin() -> io::Result<File> {
+    use std::os::windows::io::AsHandle;
+    Ok(File::from(io::stdin().as_handle().try_clone_to_owned()?))
+}
+
+/// Accepts the core's type names, and the one-letter forms of the original client.
+fn result_type_parser() -> impl TypedValueParser<Value = ResultType> {
+    PossibleValuesParser::new(ResultType::ALL.map(|kind| {
+        PossibleValue::new(kind.name())
+            .help(format!(
+                "{} characters, {}",
+                kind.length(),
+                kind.characters()
+            ))
+            .alias(type_alias(kind))
+    }))
+    .map(|value| {
+        ResultType::ALL
+            .into_iter()
+            .find(|kind| kind.name() == value || type_alias(*kind) == value)
+            .expect("the parser only lets known types through")
+    })
+}
+
+fn purpose_parser() -> impl TypedValueParser<Value = Purpose> {
+    PossibleValuesParser::new([
+        PossibleValue::new("auth").alias("a").help("A password"),
+        PossibleValue::new("ident").alias("i").help("A login name"),
+        PossibleValue::new("rec")
+            .alias("r")
+            .help("The answer to a security question"),
+    ])
+    .map(|value| match value.as_str() {
+        "auth" | "a" => Purpose::Authentication,
+        "ident" | "i" => Purpose::Identification,
+        _ => Purpose::Recovery,
+    })
+}
+
+const fn type_alias(kind: ResultType) -> &'static str {
+    match kind {
+        ResultType::Maximum => "x",
+        ResultType::Long => "l",
+        ResultType::Medium => "m",
+        ResultType::Basic => "b",
+        ResultType::Short => "s",
+        ResultType::Pin => "i",
+        ResultType::Name => "n",
+        ResultType::Phrase => "p",
+    }
 }
 
 const CLAP_STYLE: Styles = Styles::styled()
@@ -237,61 +277,3 @@ const CLAP_STYLE: Styles = Styles::styled()
     .usage(AnsiColor::Green.on_default())
     .literal(AnsiColor::Green.on_default())
     .placeholder(AnsiColor::Green.on_default());
-
-#[derive(Debug, Clone, Copy, PartialEq, clap::ValueEnum)]
-pub enum PwType {
-    /// 20 characters, symbols
-    #[clap(alias = "x")]
-    Maximum,
-    /// 14 characters, symbols
-    #[clap(alias = "l")]
-    Long,
-    /// 8 characters, symbols
-    #[clap(alias = "m")]
-    Medium,
-    /// 8 characters, no symbols
-    #[clap(alias = "b")]
-    Basic,
-    /// 4 characters, no symbols
-    #[clap(alias = "s")]
-    Short,
-    /// 4 numbers
-    #[clap(alias = "i")]
-    Pin,
-}
-
-impl From<PwType> for spectre_rs_core::PwType {
-    fn from(pw_type: PwType) -> Self {
-        match pw_type {
-            PwType::Maximum => spectre_rs_core::PwType::Maximum,
-            PwType::Long => spectre_rs_core::PwType::Long,
-            PwType::Medium => spectre_rs_core::PwType::Medium,
-            PwType::Basic => spectre_rs_core::PwType::Basic,
-            PwType::Short => spectre_rs_core::PwType::Short,
-            PwType::Pin => spectre_rs_core::PwType::Pin,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, clap::ValueEnum)]
-pub enum Scope {
-    /// An authentication token such as a password.
-    #[clap(name = "auth", alias = "a")]
-    Authentication,
-    /// An identification token such as a username.
-    #[clap(name = "ident", alias = "i")]
-    Identification,
-    /// A recovery token such as a security answer.
-    #[clap(name = "rec", alias = "r")]
-    Recovery,
-}
-
-impl From<Scope> for spectre_rs_core::Scope {
-    fn from(scope: Scope) -> Self {
-        match scope {
-            Scope::Authentication => spectre_rs_core::Scope::Authentication,
-            Scope::Identification => spectre_rs_core::Scope::Identification,
-            Scope::Recovery => spectre_rs_core::Scope::Recovery,
-        }
-    }
-}
