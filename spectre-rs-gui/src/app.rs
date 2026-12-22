@@ -15,6 +15,8 @@ use crate::theme::{self, DEFAULT_ZOOM, WINDOW_SIZE};
 use crate::{fonts, result, sites_path};
 
 const CLIPBOARD_CLEAR_AFTER: Duration = Duration::from_secs(30);
+/// How often to ask for the right window size before accepting the one there is.
+const MAX_RESIZE_REQUESTS: u32 = 10;
 const USER_NAME_KEY: &str = "user_name";
 const SETTINGS_KEY: &str = "settings";
 /// Where eframe kept egui's memory before this app stored its own settings.
@@ -45,8 +47,9 @@ pub struct App {
     pub problem: Option<String>,
     deriver: KeyDeriver,
     ctx: egui::Context,
-    /// The window size when a resize was last requested; see [`App::keep_window_size`].
-    resize_requested_at: Option<egui::Vec2>,
+    /// The wrong window size last seen, and how often a resize was requested since; see
+    /// [`App::keep_window_size`].
+    resize_requests: (egui::Vec2, u32),
 }
 
 impl App {
@@ -99,7 +102,7 @@ impl App {
             problem,
             deriver: KeyDeriver::start(ctx.clone()),
             ctx: ctx.clone(),
-            resize_requested_at: None,
+            resize_requests: (egui::Vec2::ZERO, 0),
         }
     }
 
@@ -137,14 +140,23 @@ impl App {
     /// Keeps the window at [`WINDOW_SIZE`] points, so it grows and shrinks with the zoom
     /// instead of reflowing the fixed layout.
     ///
-    /// Asks again only once the size has changed since the last request: requests made before
-    /// the window is mapped get lost and must be repeated, but a window manager that won't
-    /// resize the window (a tiling one, say) mustn't be asked on every frame.
+    /// Requests made before the window is on screen get lost, so they are repeated. But only a few
+    /// times for the same size, as a window manager may refuse to resize the window (a tiling one,
+    /// say) and mustn't be asked on every frame.
     fn keep_window_size(&mut self, ctx: &egui::Context) {
         let size = ctx.viewport_rect().size();
-        if (size - WINDOW_SIZE).abs().max_elem() > 0.5 && self.resize_requested_at != Some(size) {
-            self.resize_requested_at = Some(size);
+        let (last_size, requests) = &mut self.resize_requests;
+        if (size - WINDOW_SIZE).abs().max_elem() <= 0.5 {
+            *requests = 0;
+            return;
+        }
+        if *last_size != size {
+            (*last_size, *requests) = (size, 0);
+        }
+        if *requests < MAX_RESIZE_REQUESTS {
+            *requests += 1;
             ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(WINDOW_SIZE));
+            ctx.request_repaint();
         }
     }
 }

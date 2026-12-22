@@ -20,11 +20,11 @@ const HIDDEN_PASSWORD: &str = "••••••••";
 
 impl App {
     pub fn show_result(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(28.0);
+        ui.add_space(26.0);
         self.show_password(ui);
         ui.add_space(16.0);
         self.show_copy_button(ui);
-        ui.add_space(8.0);
+        ui.add_space(6.0);
         self.show_notes(ui);
     }
 

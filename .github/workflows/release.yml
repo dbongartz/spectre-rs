@@ -97,7 +97,7 @@ jobs:
           zip -r "dist/spectre-rs-${GITHUB_REF_NAME}-licenses.zip" licenses
 
       - name: Download executables
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: dist
           pattern: executables-*
@@ -111,7 +111,7 @@ jobs:
 
       # Lets users check that a file was built from this repository; see the README.
       - name: Attest where the files were built
-        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-path: dist/*
 
